@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#3d5a73" id="theme-color">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Marminerie — Check-in / Check-out</title>
+<style>
+  :root{
+    --gris:#f4f5f4;
+    --texte:#1d2421;
+    --texte-doux:#5c6862;
+    --bord:#d9ded9;
+    --ok:#3c9a63;            /* vert des coches « fait » (constant) */
+    --safe-top:env(safe-area-inset-top,0px);
+    --safe-bottom:env(safe-area-inset-bottom,0px);
+    /* valeurs par défaut, surchargées selon le mode ci-dessous */
+    --entete:#3d5a73;
+    --tint:#eef2f6;
+  }
+  /* Couleur d'accent selon la liste active */
+  body.mode-checkin  { --entete:#3d5a73; --tint:#eef2f6; }   /* bleu ardoise */
+  body.mode-checkout { --entete:#c0664a; --tint:#f7ece7; }   /* terracotta  */
+
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html{-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--gris);
+    color:var(--texte);
+    font-size:17px;
+    line-height:1.45;
+    padding-bottom:calc(40px + var(--safe-bottom));
+    -webkit-user-select:none;
+    user-select:none;
+  }
+
+  /* ---------- En-tête compact, collant, recoloré selon le mode ---------- */
+  header{
+    background:var(--entete);
+    color:#fff;
+    position:sticky;
+    top:0;
+    z-index:10;
+    padding-top:calc(12px + var(--safe-top));
+    box-shadow:0 2px 10px rgba(0,0,0,.15);
+    transition:background .25s;
+  }
+  .titre{
+    text-align:center;
+    font-size:1.15rem;
+    font-weight:700;
+    letter-spacing:.5px;
+    margin:0 0 10px;
+  }
+  .onglets{
+    display:flex;
+    gap:8px;
+    max-width:680px;
+    margin:0 auto;
+    padding:0 12px 12px;
+  }
+  .onglet{
+    flex:1;
+    border:none;
+    background:rgba(255,255,255,.16);
+    color:#fff;
+    font-size:1rem;
+    font-weight:600;
+    padding:14px 6px;
+    min-height:50px;
+    border-radius:12px;
+    cursor:pointer;
+    transition:background .15s,color .15s;
+    line-height:1.15;
+  }
+  .onglet.actif{background:#fff;color:var(--entete)}
+
+  /* Barre de progression sticky, visible même à 0% */
+  .progress-wrap{
+    display:flex;align-items:center;gap:12px;
+    max-width:680px;margin:0 auto;padding:0 12px 12px;
+  }
+  .progress{
+    flex:1;height:10px;border-radius:6px;
+    background:rgba(255,255,255,.28);overflow:hidden;
+  }
+  .progress > span{display:block;height:100%;background:#ffd25a;width:0;transition:width .3s}
+  .progress-wrap .compte{color:#fff;font-weight:700;font-size:.95rem;white-space:nowrap}
+
+  main{max-width:680px;margin:0 auto;padding:0 12px}
+
+  .info{display:flex;align-items:center;justify-content:flex-end;padding:14px 4px 6px}
+  .reset{
+    border:1px solid var(--bord);background:#fff;color:var(--texte-doux);
+    font-size:.85rem;padding:9px 14px;border-radius:10px;cursor:pointer;min-height:40px;
+  }
+  .reset:active{background:var(--gris)}
+
+  section{display:none}
+  section.actif{display:block}
+
+  /* ---------- Chaque thème = une carte distincte ---------- */
+  .bloc{
+    background:#fff;
+    border:1px solid var(--bord);
+    border-radius:16px;
+    margin-bottom:16px;
+    overflow:hidden;
+    box-shadow:0 1px 3px rgba(0,0,0,.04);
+  }
+  .bloc-titre{
+    display:flex;align-items:center;gap:10px;
+    font-size:.82rem;text-transform:uppercase;letter-spacing:1px;font-weight:800;
+    color:var(--entete);
+    background:var(--tint);
+    padding:13px 16px;
+    border-bottom:1px solid var(--bord);
+  }
+  .bloc-titre .ico{font-size:1.25rem;line-height:1}
+
+  ul{list-style:none;margin:0;padding:0}
+  li{background:#fff}
+  li:active{background:#fafbfa}
+  li + li{border-top:1px solid var(--bord)}
+
+  /* toute la ligne est une zone de tap confortable */
+  label{
+    display:flex;align-items:flex-start;gap:14px;
+    padding:16px 16px;cursor:pointer;min-height:56px;
+  }
+  input[type=checkbox]{
+    appearance:none;-webkit-appearance:none;
+    flex:0 0 auto;width:30px;height:30px;
+    border:2.5px solid var(--bord);border-radius:8px;margin:0;
+    position:relative;cursor:pointer;transition:background .12s,border-color .12s;
+  }
+  input[type=checkbox]:checked{background:var(--ok);border-color:var(--ok)}
+  input[type=checkbox]:checked::after{
+    content:"";position:absolute;left:9px;top:3px;
+    width:7px;height:14px;border:solid #fff;border-width:0 3.5px 3.5px 0;transform:rotate(45deg);
+  }
+  .txt{font-size:1.08rem;padding-top:2px}
+  input:checked + .txt{color:var(--texte-doux);text-decoration:line-through}
+  .note{display:block;font-size:.9rem;color:var(--texte-doux);margin-top:5px;text-decoration:none;line-height:1.4}
+  input:checked + .txt .note{text-decoration:none}
+
+  /* Emplacement prévu pour les photos illustratives (à venir) */
+  .photo{display:block;margin-top:10px;border-radius:10px;max-width:100%;height:auto;border:1px solid var(--bord)}
+
+  footer{text-align:center;color:var(--texte-doux);font-size:.82rem;margin:26px 8px 0;line-height:1.5}
+</style>
+</head>
+<body class="mode-checkin">
+
+<header>
+  <div class="titre">Marminerie 🏡</div>
+  <div class="onglets">
+    <button class="onglet actif" data-cible="checkin">Arrivée<br>Check-in</button>
+    <button class="onglet" data-cible="checkout">Départ<br>Check-out</button>
+  </div>
+  <div class="progress-wrap">
+    <div class="progress"><span id="progress"></span></div>
+    <span class="compte" id="compte">0 / 0</span>
+  </div>
+</header>
+
+<main>
+  <div class="info">
+    <button class="reset" id="reset">Tout décocher</button>
+  </div>
+
+  <!-- ===================== CHECK-IN ===================== -->
+  <section id="checkin" class="actif">
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">💧</span> Eau</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Ouvrir la vanne générale d'eau sous la trappe noire devant la maison</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Ouvrir la vanne d'eau générale derrière le cumulus de la buanderie</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">⚡</span> Électricité</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Prendre en photo le tableau électrique<span class="note">📸 Garder la photo : elle servira à remettre les fusibles en off au départ</span></span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Réenclencher les fusibles du tableau électrique</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🔥</span> Gaz</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Ouvrir la bouteille de gaz dans le garage<span class="note">Face flamme rouge = ouvert. Amorcer l'arrivée de gaz en pompant 2 ou 3 fois</span></span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Ouvrir la vanne de gaz de la cuisinière<span class="note">Accès par le tiroir du milieu à gauche</span></span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">❄️</span> Frigo</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Rebrancher uniquement le frigo utilisé pendant le séjour</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== CHECK-OUT ===================== -->
+  <section id="checkout">
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🧺</span> Linge &amp; couchage</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Mettre à laver et à sécher les draps et serviettes<span class="note">Étendre les draps sur l'étendoir s'ils ne sont pas encore secs</span></span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Remettre les draps de protection sur les matelas, la banquette du salon et le canapé</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Ranger les couettes et oreillers dans les sacs-housses</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🧹</span> Ménage</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Aspirer les pièces utilisées et vider l'aspirateur</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Passer le balai dans l'escalier</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Nettoyer la salle de bain et les WC</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Vider et nettoyer le frigo et le congélateur</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Vider les poubelles de la cuisine et des salles de bain</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🔥</span> Gaz</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Fermer la vanne de gaz de la cuisinière et la bouteille de gaz du garage<span class="note">Face flamme verte = off</span></span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🪟</span> Fermeture de la maison</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Ranger la table en aluminium dans le salon</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Fermer tous les volets et velux</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Laisser la fenêtre du palier du 1er étage en oscillo-battant</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">💧</span> Eau</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Tirer plusieurs chasses d'eau dans l'un des WC</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Fermer la vanne d'eau générale de la buanderie</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Fermer la vanne d'eau extérieure</span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">⚡</span> Électricité</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Mettre les fusibles en off selon la photo prise au check-in<span class="note">⚠️ Laisser branchées et allumées : la sonde de la chaudière du salon et la box</span></span></label></li>
+      </ul>
+    </div>
+
+    <div class="bloc">
+      <div class="bloc-titre"><span class="ico">🔑</span> Avant de partir</div>
+      <ul>
+        <li><label><input type="checkbox"><span class="txt">Fermer à clé toutes les portes et tirer le portail coulissant devant le garage</span></label></li>
+        <li><label><input type="checkbox"><span class="txt">Partir avec les poubelles et les bouteilles en verre</span></label></li>
+      </ul>
+    </div>
+  </section>
+
+  <footer>Coche les tâches au fur et à mesure.<br>Ton avancement reste enregistré sur ce téléphone.</footer>
+</main>
+
+<script>
+  const onglets = document.querySelectorAll('.onglet');
+  const sections = {checkin:document.getElementById('checkin'), checkout:document.getElementById('checkout')};
+  const accents = {checkin:'#3d5a73', checkout:'#c0664a'};
+  let courant = 'checkin';
+
+  const cle = s => 'marminerie-'+s;
+  function sauver(){
+    const cases = sections[courant].querySelectorAll('input');
+    localStorage.setItem(cle(courant), JSON.stringify([...cases].map(c=>c.checked)));
+  }
+  function restaurer(section){
+    const data = JSON.parse(localStorage.getItem(cle(section)) || '[]');
+    sections[section].querySelectorAll('input').forEach((c,i)=>{ c.checked = !!data[i]; });
+  }
+  function majProgress(){
+    const cases = sections[courant].querySelectorAll('input');
+    const total = cases.length;
+    const faits = [...cases].filter(c=>c.checked).length;
+    document.getElementById('compte').textContent = faits+' / '+total;
+    document.getElementById('progress').style.width = total ? (faits/total*100)+'%' : '0';
+  }
+  function afficher(cible){
+    courant = cible;
+    onglets.forEach(o=>o.classList.toggle('actif', o.dataset.cible===cible));
+    Object.entries(sections).forEach(([k,s])=>s.classList.toggle('actif', k===cible));
+    document.body.className = 'mode-'+cible;
+    document.getElementById('theme-color').setAttribute('content', accents[cible]);
+    window.scrollTo(0,0);
+    majProgress();
+  }
+
+  onglets.forEach(o=>o.addEventListener('click', ()=>afficher(o.dataset.cible)));
+  document.querySelectorAll('input[type=checkbox]').forEach(c=>{
+    c.addEventListener('change', ()=>{ sauver(); majProgress(); });
+  });
+  document.getElementById('reset').addEventListener('click', ()=>{
+    if(!confirm('Décocher toutes les tâches de cette liste ?')) return;
+    sections[courant].querySelectorAll('input').forEach(c=>c.checked=false);
+    sauver(); majProgress();
+  });
+
+  restaurer('checkin'); restaurer('checkout');
+  majProgress();
+</script>
+</body>
+</html>
